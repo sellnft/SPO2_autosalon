@@ -3,6 +3,7 @@ package org.example.backend.service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.example.backend.dto.TokenValidDto;
+import org.example.backend.dto.UserMeResponse;
 import org.example.backend.dto.UserRequestRegisterDto;
 import org.example.backend.dto.UserResponseLoginDto;
 import org.example.backend.dto.UserResponseRegisterDto;
@@ -19,7 +20,13 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 
 @Service
@@ -90,4 +97,72 @@ public class UserService implements UserDetailsService {
         return new UserResponseLoginDto(tokens.access(), tokens.refresh());
     }
 
+    @Transactional
+    public UserMeResponse updateAvatar(String login, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Файл аватара не может быть пустым");
+        }
+
+        UserEntity user = userRepository.findByLogin(login)
+                .orElseThrow(() -> new UserNotFoundException("Пользователь не найден: " + login));
+
+        saveAvatar(login, file);
+
+        // Сразу сохраняем актуальный путь в сущность для UserMeResponse
+        user.setAvatarUrl(getUserAvatar(login));
+        user.setUpdatedAt(LocalDateTime.now());
+
+        return UserMeResponse.from(userRepository.save(user));
+    }
+
+    private void saveAvatar(String login, MultipartFile file) {
+        String safeLogin = login.replaceAll("[^a-zA-Zа-яА-Я0-9._-]", "_");
+        Path uploadDir = Paths.get("img", safeLogin);
+
+        try {
+            Files.createDirectories(uploadDir);
+
+            // Очищаем папку от старого аватара (на случай если раньше был .png, а теперь загружают .jpg)
+            try (var stream = Files.list(uploadDir)) {
+                stream.filter(Files::isRegularFile).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                    }
+                });
+            }
+
+            String originalFilename = file.getOriginalFilename();
+            String extension = "";
+            if (originalFilename != null && originalFilename.contains(".")) {
+                extension = originalFilename.substring(originalFilename.lastIndexOf("."));
+            }
+
+            String newFileName = "avatar" + extension;
+            Path filePath = uploadDir.resolve(newFileName);
+
+            Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new RuntimeException("Ошибка при сохранении аватара пользователя", e);
+        }
+    }
+
+    public String getUserAvatar(String login) {
+        String safeLogin = login.replaceAll("[^a-zA-Zа-яА-Я0-9._-]", "_");
+        Path dirPath = Paths.get("img", safeLogin);
+
+        if (!Files.exists(dirPath) || !Files.isDirectory(dirPath)) {
+            return null;
+        }
+
+        try (var stream = Files.list(dirPath)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .map(path -> "/img/" + safeLogin + "/" + path.getFileName().toString())
+                    .findFirst()
+                    .orElse(null);
+        } catch (IOException e) {
+            return null;
+        }
+    }
 }
