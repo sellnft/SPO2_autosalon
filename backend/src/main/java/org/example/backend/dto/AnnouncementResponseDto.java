@@ -12,6 +12,7 @@ import java.util.List;
 
 public record AnnouncementResponseDto(
         Long id,
+        String authorLogin,
         String title,
         String brand,
         String model,
@@ -39,6 +40,7 @@ public record AnnouncementResponseDto(
         UserEntity user = entity.getUser();
         return new AnnouncementResponseDto(
                 entity.getId(),
+                user != null ? user.getLogin() : null,
                 entity.getTitle(),
                 entity.getBrand(),
                 entity.getModel(),
