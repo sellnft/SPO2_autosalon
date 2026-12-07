@@ -14,6 +14,7 @@ const navItems = computed(() => {
 
   if (authStore.isAuthenticated) {
     items.push(
+      { label: 'AI', to: '/ai', icon: 'sparkles' },
       { label: 'Избранное', to: '/favourites', icon: 'heart' },
       { label: 'Чаты', to: '/chat', icon: 'chat' },
       { label: 'Профиль', to: '/profile', icon: 'user' }
@@ -70,6 +71,10 @@ const ariaCurrent = (path) => (isActive(path) ? 'page' : undefined)
             <path d="M20 20l-4-4" />
           </svg>
 
+          <svg v-else-if="item.icon === 'sparkles'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3 1.4 5.6L19 10l-5.6 1.4L12 17l-1.4-5.6L5 10l5.6-1.4L12 3Z" />
+            <path d="m19 16 .7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z" />
+          </svg>
           <svg v-else-if="item.icon === 'heart'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 20.5l-1.5-1.36C5.4 14.36 3 12.28 3 9.5 3 7 5 5 7.5 5c1.54 0 3.04.83 3.5 2.36C11.46 5.83 12.96 5 14.5 5 17 5 19 7 19 9.5c0 2.78-2.4 4.86-7.5 9.64L12 20.5z" />
           </svg>

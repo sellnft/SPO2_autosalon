@@ -124,6 +124,9 @@ onUnmounted(() => {
         <RouterLink to="/announcements" class="cv-header__nav-link">
           <span class="cv-header__nav-label">Каталог</span>
         </RouterLink>
+        <RouterLink to="/ai" class="cv-header__nav-link">
+          <span class="cv-header__nav-label">AI-помощник</span>
+        </RouterLink>
         <RouterLink to="/feedback" class="cv-header__nav-link">
           <span class="cv-header__nav-label">Поддержка</span>
         </RouterLink>

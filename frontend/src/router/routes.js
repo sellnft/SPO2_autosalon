@@ -98,6 +98,14 @@ const routes = [
         meta: { title: 'Редактировать', requiresAuth: true }
       },
 
+      /* ---------- AI-помощник ---------- */
+      {
+        path: 'ai',
+        name: 'ai-assistant',
+        component: () => import('@/pages/AI/AiAssistantPage.vue'),
+        meta: { title: 'AI-помощник', requiresAuth: true }
+      },
+
       /* ---------- Избранное ---------- */
       {
         path: 'favourites',
