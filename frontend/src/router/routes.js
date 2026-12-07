@@ -344,7 +344,7 @@ const routes = [
       {
         path: 'feedback',
         name: 'admin-feedback',
-        component: () => import('@/pages/Admin/AdminFeedbackPage.vue'),
+        component: () => import('@/pages/Admin/AdminFeedbackPAge.vue'),
         meta: { title: 'Обращения', preserveScroll: true }
       },
       {

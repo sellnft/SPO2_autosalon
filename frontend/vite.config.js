@@ -3,10 +3,13 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig(({ mode }) => {
-  loadEnv(mode, process.cwd(), '')
+  const env = loadEnv(mode, process.cwd(), '')
+  const backend = env.VITE_BACKEND_URL || 'http://localhost:8080'
+  const proxy = { '/api': backend, '/img': backend }
   
   return {
     plugins: [vue()],
+    assetsInclude: ['**/*.PNG'],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -25,8 +28,10 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       host: true,
-      open: false
+      open: false,
+      proxy
     },
+    preview: { proxy },
     build: {
       target: 'es2015',
       outDir: 'dist',

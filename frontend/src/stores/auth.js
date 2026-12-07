@@ -164,8 +164,11 @@ export const useAuthStore = defineStore('auth', () => {
         // authApi теперь возвращает null при 401, а не бросает
         if (!current) {
           resetState()
+          tokenStorage.clear()
         } else {
           user.value = current
+          accessToken.value = tokenStorage.getAccessToken()
+          refreshToken.value = tokenStorage.getRefreshToken()
         }
       } catch (err) {
         // Сетевая ошибка — не разлогиниваем, оставляем токен.

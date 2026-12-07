@@ -1,6 +1,7 @@
 import config from '@/config'
 import axiosInstance from './axios'
 import { mockAnnouncements } from '@/mock/announcements'
+import { mediaUrl } from './mediaUrl'
 
 /* ============================================================
  *  Хелперы
@@ -91,26 +92,69 @@ function normalizePagination(params) {
 /**
  * Нормализация ответа списка — единый формат.
  */
-function normalizeListResponse(data, { page, perPage } = {}) {
-  if (Array.isArray(data)) {
-    return { items: data, total: data.length, page: page || 1, perPage: perPage || data.length }
+const transmissionLabels = { AUTOMATIC: 'Автомат', MANUAL: 'Механика', ROBOTIC: 'Робот', CVT: 'Вариатор' }
+const driveLabels = { FWD: 'Передний', RWD: 'Задний', AWD: 'Полный' }
+const conditionLabels = {
+  BRAND_NEW: 'Новое', PERFECT: 'Отличное', GOOD: 'Хорошее',
+  MINOR_INJURES: 'Удовлетворительное', SERIOUS_INJURES: 'Требует ремонта'
+}
+
+function normalizeAnnouncement(item) {
+  return {
+    ...item,
+    transmission: transmissionLabels[item.transmissionType],
+    drive: driveLabels[item.driveWheels],
+    condition: conditionLabels[item.carCondition],
+    power: item.enginePower,
+    fuel: item.engineType,
+    photos: (item.images || []).map(mediaUrl),
+    sellerId: item.authorId,
+    sellerName: item.authorName || item.authorLogin,
+    sellerPhone: item.authorPhone,
+    contactMethod: item.contactMethod || 'phone',
+    sellerType: 'Частное лицо',
+    isFavourite: item.isLiked,
+    views: item.viewsCount ?? 0,
+    status: 'active'
   }
-  if (data && typeof data === 'object') {
-    return {
-      items: data.items || data.data || [],
-      total: data.total ?? (data.items?.length ?? 0),
-      page: data.page ?? page ?? 1,
-      perPage: data.perPage ?? perPage ?? 20
+}
+
+function toAnnouncementForm(payload, editing = false) {
+  const form = new FormData()
+  const enumKey = (labels, label) => Object.keys(labels).find(key => labels[key] === label)
+  const fields = {
+    ...payload,
+    driveWheelsType: enumKey(driveLabels, payload.drive),
+    transmissionType: enumKey(transmissionLabels, payload.transmission),
+    carCondition: enumKey(conditionLabels, payload.condition),
+    enginePower: payload.power
+  }
+  for (const key of [
+    'title', 'brand', 'model', 'vin', 'year', 'price', 'mileage', 'bodyType', 'driveWheelsType',
+    'transmissionType', 'engineVolume', 'enginePower', 'color', 'description', 'city', 'carCondition',
+    'engineType', 'steeringWheel', 'owners', 'country', 'hasAccidents', 'serviceHistory', 'negotiable', 'contactMethod'
+  ]) {
+    if (fields[key] != null && fields[key] !== '') form.append(key, fields[key])
+  }
+  const photos = [...(payload.photos || [])].sort((a, b) => Number(Boolean(b.main)) - Number(Boolean(a.main)))
+  for (const photo of photos) {
+    if (photo.file instanceof File) {
+      form.append('files', photo.file, photo.file.name)
+      if (editing) form.append('photoOrder', 'new')
+    } else if (editing && photo.path) {
+      form.append('photoOrder', photo.path)
+    } else {
+      throw new Error('Добавьте фотографии заново')
     }
   }
-  return { items: [], total: 0, page: page || 1, perPage: perPage || 20 }
+  return form
 }
 
 /* ============================================================
  *  Mock-фильтрация + сортировка
  * ============================================================ */
 
-function applyMockFilters(source, params) {
+function filterAnnouncements(source, params) {
   let filtered = [...source]
 
   // Текстовый поиск (title, brand, model, description)
@@ -197,7 +241,7 @@ export const announcementsApi = {
     if (config.api.useMock) {
       await mockDelay(opts.delay ?? 250)
 
-      let filtered = applyMockFilters(mockAnnouncements, params)
+      let filtered = filterAnnouncements(mockAnnouncements, params)
       filtered = sortItems(filtered, params.sortBy || 'createdAt', params.sortOrder || 'desc')
 
       const start = (page - 1) * perPage
@@ -211,11 +255,14 @@ export const announcementsApi = {
       }
     }
 
-    const { data } = await axiosInstance.get('/announcements', {
-      params,
+    const { data } = await axiosInstance.get('/announcements/all', {
+      params: { sellerId: params.sellerId },
       signal: opts.signal
     })
-    return normalizeListResponse(data, { page, perPage })
+    const filtered = filterAnnouncements(data.map(normalizeAnnouncement), params)
+    const sorted = sortItems(filtered, params.sortBy || 'createdAt', params.sortOrder || 'desc')
+    const start = (page - 1) * perPage
+    return { items: sorted.slice(start, start + perPage), total: sorted.length, page, perPage }
   },
 
   /**
@@ -228,10 +275,19 @@ export const announcementsApi = {
       return found ? cloneDeep(found) : null
     }
 
-    const { data } = await axiosInstance.get(`/announcements/${id}`, {
-      signal: opts.signal
-    })
-    return data
+    try {
+      const { data } = await axiosInstance.get(`/announcements/get/${id}`, { signal: opts.signal })
+      return normalizeAnnouncement(data)
+    } catch (error) {
+      if (error.status === 404) return null
+      throw error
+    }
+  },
+
+  async getFavouriteAnnouncements(opts = {}) {
+    if (config.api.useMock) return cloneDeep(mockAnnouncements)
+    const { data } = await axiosInstance.get('/favourites/announcements', { signal: opts.signal })
+    return data.map(normalizeAnnouncement)
   },
 
   /**
@@ -263,7 +319,7 @@ export const announcementsApi = {
       // В моке считаем, что sellerId = 1 (текущий юзер)
       const currentSellerId = 1
       const own = mockAnnouncements.filter(a => a.sellerId === currentSellerId)
-      const filtered = applyMockFilters(own, params)
+      const filtered = filterAnnouncements(own, params)
       const sorted = sortItems(filtered, params.sortBy || 'createdAt', params.sortOrder || 'desc')
 
       const { page, perPage } = normalizePagination(params)
@@ -276,11 +332,8 @@ export const announcementsApi = {
       }
     }
 
-    const { data } = await axiosInstance.get('/announcements/my', {
-      params,
-      signal: opts.signal
-    })
-    return normalizeListResponse(data, normalizePagination(params))
+    const { data: user } = await axiosInstance.get('/users/me', { signal: opts.signal })
+    return this.getAnnouncements({ ...params, sellerId: user.id }, opts)
   },
 
   /**
@@ -292,6 +345,7 @@ export const announcementsApi = {
       const newAnnouncement = {
         id: Math.max(0, ...mockAnnouncements.map(a => a.id)) + 1,
         ...cloneDeep(payload),
+        photos: (payload.photos || []).map(photo => photo.url || photo),
         status: 'pending',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -302,10 +356,10 @@ export const announcementsApi = {
       return cloneDeep(newAnnouncement)
     }
 
-    const { data } = await axiosInstance.post('/announcements', payload, {
+    const { data } = await axiosInstance.post('/announcements/create', toAnnouncementForm(payload), {
       signal: opts.signal
     })
-    return data
+    return normalizeAnnouncement(data)
   },
 
   /**
@@ -325,15 +379,16 @@ export const announcementsApi = {
       const next = partial
         ? { ...current, ...cloneDeep(payload), updatedAt: new Date().toISOString() }
         : { ...cloneDeep(payload), id: current.id, updatedAt: new Date().toISOString() }
+      if (payload.photos) next.photos = payload.photos.map(photo => photo.url || photo)
 
       mockAnnouncements[index] = next
       return cloneDeep(next)
     }
 
-    const { data } = await axiosInstance.put(`/announcements/${id}`, payload, {
+    const { data } = await axiosInstance.put(`/announcements/${id}`, toAnnouncementForm(payload, true), {
       signal: opts.signal
     })
-    return data
+    return normalizeAnnouncement(data)
   },
 
   /**
@@ -387,9 +442,9 @@ export const announcementsApi = {
       return cloneDeep(found)
     }
 
-    const { data } = await axiosInstance.post(`/announcements/${id}/favourite`, null, {
+    const { data } = await axiosInstance.post('/announcements/like', { announcementId: id }, {
       signal: opts.signal
     })
-    return data
+    return { id: data.announcementId, isFavourite: data.liked }
   }
 }

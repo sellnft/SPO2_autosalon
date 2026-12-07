@@ -76,6 +76,7 @@ const form = reactive({
   price: '',
   negotiable: false,
   city: '',
+  contactMethod: 'phone',
   photos: [],
   description: ''
 })
@@ -114,12 +115,17 @@ const dirtyText = computed(() => {
 let autosaveTimeout = null
 let saveLabelInterval = null
 
+function saveDraftFields() {
+  const { photos, ...fields } = form
+  draftManager.autoSave({ ...fields, _step: currentStep.value })
+}
+
 watch(form, () => {
   if (props.mode !== 'create') return
   isDirty.value = true
   if (autosaveTimeout) clearTimeout(autosaveTimeout)
   autosaveTimeout = setTimeout(() => {
-    draftManager.autoSave({ ...form, _step: currentStep.value })
+    saveDraftFields()
     lastSavedAt.value = Date.now()
     isDirty.value = false
   }, 1200)
@@ -127,7 +133,7 @@ watch(form, () => {
 
 watch(currentStep, () => {
   if (props.mode !== 'create') return
-  draftManager.autoSave({ ...form, _step: currentStep.value })
+  saveDraftFields()
   lastSavedAt.value = Date.now()
 })
 
@@ -205,7 +211,9 @@ function goToStep(step) {
 }
 
 async function handlePublish() {
-  if (!validateStep(currentStep.value)) {
+  const invalidStep = steps.find(step => !validateStep(step.id))
+  if (invalidStep) {
+    currentStep.value = invalidStep.id
     toastStore.error('Заполните обязательные поля')
     return
   }
@@ -232,8 +240,12 @@ async function handlePublish() {
       toastStore.success('Объявление обновлено')
     } else {
       result = await announcementsStore.createAnnouncement(payload)
+      clearTimeout(autosaveTimeout)
+      draftManager.cancelAutoSave()
       draftManager.clearDraft()
-      toastStore.success('Объявление создано и отправлено на модерацию')
+      toastStore.success(result.status === 'pending'
+        ? 'Объявление создано и отправлено на модерацию'
+        : 'Объявление опубликовано')
     }
 
     isDirty.value = false
@@ -253,10 +265,11 @@ async function loadForEdit() {
     const announcement = await announcementsStore.fetchAnnouncement(props.announcementId)
 
     Object.keys(form).forEach(key => {
-      if (announcement[key] !== undefined && key !== 'photos') {
+      if (announcement[key] != null && key !== 'photos') {
         form[key] = announcement[key]
       }
     })
+    if (announcement.engineVolume) form.engineVolume = Number(announcement.engineVolume).toFixed(1)
 
     if (Array.isArray(announcement.photos)) {
       form.photos = announcement.photos.map((photo, index) => {
@@ -264,6 +277,7 @@ async function loadForEdit() {
           return {
             id: `photo-${index}-${Date.now()}`,
             url: photo,
+            path: announcement.images?.[index],
             name: `photo-${index + 1}.jpg`,
             main: index === 0
           }
@@ -315,9 +329,9 @@ onMounted(() => {
     const saved = draftManager.loadDraft()
     if (saved) {
       Object.keys(form).forEach(key => {
-        if (saved[key] !== undefined) form[key] = saved[key]
+        if (key !== 'photos' && saved[key] !== undefined) form[key] = saved[key]
       })
-      if (saved._step) currentStep.value = saved._step
+      if (saved._step) currentStep.value = Math.min(saved._step, 6)
       toastStore.info('Черновик восстановлен')
     }
     lastSavedAt.value = null

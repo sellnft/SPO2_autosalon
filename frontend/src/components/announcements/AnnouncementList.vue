@@ -182,6 +182,7 @@ function handleShare(event, announcement) {
           </span>
 
           <div v-if="showActions" class="cv-alist__actions">
+            <slot name="actions" :announcement="announcement">
             <button
               type="button"
               class="cv-alist__action"
@@ -207,6 +208,7 @@ function handleShare(event, announcement) {
                 <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>
               </svg>
             </button>
+            </slot>
           </div>
         </div>
       </div>

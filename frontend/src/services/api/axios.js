@@ -6,27 +6,25 @@ import { tokenStorage } from '@/services/storage/tokenStorage'
  *  Логирование (только в dev)
  * ============================================================ */
 
-function logRequest(config) {
+function logRequest(request) {
   if (!config.debug.enableLogs) return
-  const method = (config.method || 'get').toUpperCase()
-  const url = config.url
+  const method = (request.method || 'get').toUpperCase()
+  const url = request.url
   console.log(
     `%c→ ${method} %c${url}`,
     'color:#C9A961;font-weight:bold',
-    'color:#8B6F3F',
-    config.params || config.data || ''
+    'color:#8B6F3F'
   )
 }
 
 function logResponse(response) {
   if (!config.debug.enableLogs) return
-  const { config: cfg, status, data } = response
+  const { config: cfg, status } = response
   const method = (cfg.method || 'get').toUpperCase()
   console.log(
     `%c← ${status} %c${method} ${cfg.url}`,
     'color:#7A9A6A;font-weight:bold',
-    'color:#8B6F3F',
-    data
+    'color:#8B6F3F'
   )
 }
 
@@ -40,7 +38,6 @@ function logError(error) {
     'color:#8B6F3F'
   )
   console.log('message:', error.message)
-  if (error.response?.data) console.log('response:', error.response.data)
   console.groupEnd()
 }
 
@@ -66,7 +63,7 @@ axiosInstance.interceptors.request.use(
   (requestConfig) => {
     // 1) Токен
     const token = tokenStorage.getAccessToken()
-    if (token) {
+    if (token && !requestConfig.headers.Authorization) {
       requestConfig.headers.Authorization = `Bearer ${token}`
     }
 
@@ -113,9 +110,8 @@ function processQueue(error, token = null) {
 function isAuthEndpoint(url = '') {
   // Не пытаемся обновить токен для самих auth-запросов
   return (
-    url.includes('/auth/login') ||
-    url.includes('/auth/register') ||
-    url.includes('/auth/refresh') ||
+    url.startsWith('/users/login') ||
+    url.startsWith('/users/register') ||
     url.includes('/auth/2fa')
   )
 }
@@ -123,29 +119,26 @@ function isAuthEndpoint(url = '') {
 async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise
 
+  const refreshToken = tokenStorage.getRefreshToken()
   refreshPromise = (async () => {
     try {
-      const refreshToken = tokenStorage.getRefreshToken()
       if (!refreshToken) throw new Error('No refresh token')
 
       // Отдельный "чистый" axios, чтобы не зациклить interceptor
       const { data } = await axios.post(
-        `${config.api.baseURL}/auth/refresh`,
+        `${config.api.baseURL}/users/login/refresh`,
         { refreshToken },
         { timeout: config.api.timeout }
       )
 
-      if (data?.accessToken) {
-        tokenStorage.setAccessToken(data.accessToken)
-      }
-      if (data?.refreshToken) {
-        tokenStorage.setRefreshToken(data.refreshToken)
-      }
-
-      return data.accessToken
+      if (!data?.access || !data?.refresh) throw new Error('Сервер не вернул токены')
+      if (tokenStorage.getRefreshToken() !== refreshToken) throw new Error('Сессия завершена')
+      tokenStorage.setTokens(data.access, data.refresh)
+      return data.access
     } catch (err) {
-      // Refresh не удался — чистим токены
-      tokenStorage.clear?.()
+      if (err.response?.status === 401 && tokenStorage.getRefreshToken() === refreshToken) {
+        tokenStorage.clear()
+      }
       throw err
     } finally {
       refreshPromise = null
@@ -185,7 +178,8 @@ axiosInstance.interceptors.response.use(
     if (
       status === 401 &&
       !originalRequest._retry &&
-      !isAuthEndpoint(originalRequest.url)
+      !isAuthEndpoint(originalRequest.url) &&
+      tokenStorage.getRefreshToken()
     ) {
       originalRequest._retry = true
 
@@ -214,7 +208,7 @@ axiosInstance.interceptors.response.use(
         processQueue(refreshErr, null)
 
         // Событие — приложение может отреагировать (logout, тост)
-        if (typeof window !== 'undefined') {
+        if (refreshErr.response?.status === 401 && !tokenStorage.getRefreshToken() && typeof window !== 'undefined') {
           window.dispatchEvent(
             new CustomEvent('cv:auth-expired')
           )

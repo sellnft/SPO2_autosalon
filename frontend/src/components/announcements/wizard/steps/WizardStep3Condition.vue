@@ -26,6 +26,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const conditions = [
+  { value: 'Новое', label: 'Новое' },
   { value: 'Отличное', label: 'Отличное' },
   { value: 'Хорошее', label: 'Хорошее' },
   { value: 'Удовлетворительное', label: 'Удовлетворительное' },

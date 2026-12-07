@@ -4,6 +4,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.example.backend.dto.TokenValidDto;
 import org.example.backend.dto.UserMeResponse;
+import org.example.backend.dto.UserProfileUpdateDto;
 import org.example.backend.dto.UserRequestRegisterDto;
 import org.example.backend.dto.UserResponseLoginDto;
 import org.example.backend.dto.UserResponseRegisterDto;
@@ -13,20 +14,16 @@ import org.example.backend.exception.UserAlreadyExistsException;
 import org.example.backend.exception.UserNotFoundException;
 import org.example.backend.model.UserEntity;
 import org.example.backend.repository.UserRepository;
-import org.example.backend.security.JwtService;
 import org.example.backend.security.RefreshTokenService;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 
 @Service
@@ -35,7 +32,6 @@ public class UserService implements UserDetailsService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
 
     public void validateBeforeAdd(String login, String email) {
@@ -85,16 +81,55 @@ public class UserService implements UserDetailsService {
     }
 
     public UserResponseLoginDto loginUser(String login, String password) {
+        if (login == null || password == null) {
+            throw invalidCredentials();
+        }
         UserEntity user = userRepository.findByLogin(login)
-                .orElseThrow(() -> new UserNotFoundException("Неверный логин или пароль"));
+                .or(() -> userRepository.findByEmail(login))
+                .orElseThrow(UserService::invalidCredentials);
 
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new UserNotFoundException("Неверный логин или пароль");
+        if (!Boolean.TRUE.equals(user.getIsActive()) || !passwordEncoder.matches(password, user.getPasswordHash())) {
+            throw invalidCredentials();
         }
 
         TokenValidDto tokens = refreshTokenService.login(user);
 
         return new UserResponseLoginDto(tokens.access(), tokens.refresh());
+    }
+
+    private static ResponseStatusException invalidCredentials() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Неверный логин или пароль");
+    }
+
+    @Transactional
+    public UserMeResponse updateProfile(String login, UserProfileUpdateDto dto) {
+        UserEntity user = findUser(login);
+        if (dto.email() != null && !dto.email().equals(user.getEmail())) {
+            if (userRepository.existsByEmail(dto.email())) throw UserAlreadyExistsException.byEmail(dto.email());
+            user.setEmail(dto.email());
+            user.setEmailVerified(null);
+        }
+        if (dto.firstName() != null) user.setFirstName(dto.firstName());
+        if (dto.lastName() != null) user.setLastName(dto.lastName());
+        if (dto.phone() != null) user.setPhone(dto.phone().isEmpty() ? null : dto.phone());
+        if (dto.city() != null) user.setCity(dto.city());
+        if (dto.telegram() != null) user.setTelegram(dto.telegram());
+        if (dto.whatsapp() != null) user.setWhatsapp(dto.whatsapp());
+        user.setUpdatedAt(LocalDateTime.now());
+        return UserMeResponse.from(user);
+    }
+
+    @Transactional
+    public void deleteAvatar(String login) {
+        UserEntity user = findUser(login);
+        ImageStorage.deleteAfterCommit("avatars/" + user.getId(), user.getAvatarUrl());
+        user.setAvatarUrl(null);
+        user.setUpdatedAt(LocalDateTime.now());
+    }
+
+    private UserEntity findUser(String login) {
+        return userRepository.lockByLogin(login)
+                .orElseThrow(() -> new UserNotFoundException("Пользователь не найден"));
     }
 
     @Transactional
@@ -103,66 +138,14 @@ public class UserService implements UserDetailsService {
             throw new IllegalArgumentException("Файл аватара не может быть пустым");
         }
 
-        UserEntity user = userRepository.findByLogin(login)
-                .orElseThrow(() -> new UserNotFoundException("Пользователь не найден: " + login));
+        UserEntity user = findUser(login);
 
-        saveAvatar(login, file);
-
-        // Сразу сохраняем актуальный путь в сущность для UserMeResponse
-        user.setAvatarUrl(getUserAvatar(login));
+        String folder = "avatars/" + user.getId();
+        String previousAvatar = user.getAvatarUrl();
+        user.setAvatarUrl(ImageStorage.save(folder, file));
+        ImageStorage.deleteAfterCommit(folder, previousAvatar);
         user.setUpdatedAt(LocalDateTime.now());
 
-        return UserMeResponse.from(userRepository.save(user));
-    }
-
-    private void saveAvatar(String login, MultipartFile file) {
-        String safeLogin = login.replaceAll("[^a-zA-Zа-яА-Я0-9._-]", "_");
-        Path uploadDir = Paths.get("img", safeLogin);
-
-        try {
-            Files.createDirectories(uploadDir);
-
-            // Очищаем папку от старого аватара (на случай если раньше был .png, а теперь загружают .jpg)
-            try (var stream = Files.list(uploadDir)) {
-                stream.filter(Files::isRegularFile).forEach(path -> {
-                    try {
-                        Files.deleteIfExists(path);
-                    } catch (IOException ignored) {
-                    }
-                });
-            }
-
-            String originalFilename = file.getOriginalFilename();
-            String extension = "";
-            if (originalFilename != null && originalFilename.contains(".")) {
-                extension = originalFilename.substring(originalFilename.lastIndexOf("."));
-            }
-
-            String newFileName = "avatar" + extension;
-            Path filePath = uploadDir.resolve(newFileName);
-
-            Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new RuntimeException("Ошибка при сохранении аватара пользователя", e);
-        }
-    }
-
-    public String getUserAvatar(String login) {
-        String safeLogin = login.replaceAll("[^a-zA-Zа-яА-Я0-9._-]", "_");
-        Path dirPath = Paths.get("img", safeLogin);
-
-        if (!Files.exists(dirPath) || !Files.isDirectory(dirPath)) {
-            return null;
-        }
-
-        try (var stream = Files.list(dirPath)) {
-            return stream
-                    .filter(Files::isRegularFile)
-                    .map(path -> "/img/" + safeLogin + "/" + path.getFileName().toString())
-                    .findFirst()
-                    .orElse(null);
-        } catch (IOException e) {
-            return null;
-        }
+        return UserMeResponse.from(user);
     }
 }

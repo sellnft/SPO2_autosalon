@@ -589,6 +589,7 @@ onUnmounted(() => {
                 </BaseButton>
 
                 <button
+                  v-if="announcement.sellerPhone"
                   type="button"
                   class="cv-adp__phone"
                   :class="{ 'cv-adp__phone--revealed': phoneRevealed }"

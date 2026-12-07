@@ -42,6 +42,7 @@ function parseNumber(value, defaultValue) {
 /** Валидация URL — предупреждение в консоль при некорректном значении */
 function validateUrl(url, label) {
   if (!url) return url
+  if (label === 'VITE_API_URL' && url.startsWith('/') && !url.startsWith('//')) return url
   try {
     new URL(url)
     return url
@@ -62,19 +63,11 @@ const rawWsUrl = import.meta.env.VITE_WS_URL
 
 const apiBaseURL =
   validateUrl(rawApiUrl, 'VITE_API_URL') ||
-  (IS_DEV ? 'http://localhost:8000/api/v1' : '')
+  '/api'
 
 const wsBaseURL =
   validateUrl(rawWsUrl, 'VITE_WS_URL') ||
   (IS_DEV ? 'ws://localhost:8000/ws' : '')
-
-// В production без VITE_API_URL — громко предупреждаем
-if (IS_PROD && !apiBaseURL) {
-  console.error(
-    '[config] VITE_API_URL не задан в production. ' +
-    'Приложение не сможет обращаться к API.'
-  )
-}
 
 const config = {
   // === App ===
@@ -90,7 +83,7 @@ const config = {
   api: {
     baseURL: apiBaseURL,
     wsURL: wsBaseURL,
-    useMock: parseBool(import.meta.env.VITE_USE_MOCK_API, false),
+    useMock: !IS_PROD && parseBool(import.meta.env.VITE_USE_MOCK_API, false),
     timeout: parseNumber(import.meta.env.VITE_API_TIMEOUT, 30000),
     retryAttempts: parseNumber(import.meta.env.VITE_API_RETRY, 2)
   },

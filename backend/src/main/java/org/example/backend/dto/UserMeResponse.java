@@ -20,7 +20,10 @@ public record UserMeResponse(
         Boolean twoFactorEnabled,
         Boolean isActive,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String city,
+        String telegram,
+        String whatsapp
 ) {
     public static UserMeResponse from(UserEntity user) {
         return new UserMeResponse(
@@ -37,7 +40,10 @@ public record UserMeResponse(
                 user.getTwoFactorEnabled(),
                 user.getIsActive(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
+                user.getUpdatedAt(),
+                user.getCity(),
+                user.getTelegram(),
+                user.getWhatsapp()
         );
     }
 }

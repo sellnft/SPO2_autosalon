@@ -96,6 +96,7 @@ async function handleFiles(files) {
     currentPhotos.push({
       id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       url,
+      file,
       name: file.name,
       main: currentPhotos.length === 0
     })

@@ -1,12 +1,12 @@
 package org.example.backend.dto;
 
-import org.springframework.web.multipart.MultipartFile;
+import jakarta.validation.constraints.NotBlank;
 
 import java.math.BigDecimal;
 
 public record ToCreateAnnouncementDto(
         Long currentUserId,
-        String title,
+        @NotBlank String title,
         String brand,
         String model,
         String vin,
@@ -14,13 +14,21 @@ public record ToCreateAnnouncementDto(
         BigDecimal price,
         Integer mileage,
         String bodyType,
-        String driveWheelsType,
-        String transmissionType,
+        @NotBlank String driveWheelsType,
+        @NotBlank String transmissionType,
         Float engineVolume,
         Integer enginePower,
         String color,
         String description,
         String city,
-        String carCondition
+        @NotBlank String carCondition,
+        String engineType,
+        String steeringWheel,
+        Integer owners,
+        String country,
+        Boolean hasAccidents,
+        Boolean serviceHistory,
+        Boolean negotiable,
+        String contactMethod
         ) {
 }

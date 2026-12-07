@@ -37,6 +37,10 @@ public class UserEntity {
     @Column(name = "last_name")
     private String lastName;
 
+    private String city;
+    private String telegram;
+    private String whatsapp;
+
     @Column(name = "avatar_url")
     private String avatarUrl;
 

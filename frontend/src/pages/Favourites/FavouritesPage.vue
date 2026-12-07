@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useFavouritesStore } from '@/stores/favourites'
-import { useAnnouncementsStore } from '@/stores/announcements'
+import { announcementsApi } from '@/services/api/announcementsApi'
 import { useToastStore } from '@/stores/toast'
 import AnnouncementCard from '@/components/announcements/AnnouncementCard.vue'
 import AnnouncementSkeleton from '@/components/announcements/AnnouncementSkeleton.vue'
@@ -12,10 +12,10 @@ import Breadcrumbs from '@/components/common/Breadcrumbs.vue'
 
 const router = useRouter()
 const favouritesStore = useFavouritesStore()
-const announcementsStore = useAnnouncementsStore()
 const toastStore = useToastStore()
 
 const loading = ref(true)
+const announcements = ref([])
 const activeTab = ref('all')
 const searchQuery = ref('')
 const sortBy = ref('recent')
@@ -31,7 +31,7 @@ const sortOptions = [
 
 const favouriteAnnouncements = computed(() => {
   const ids = favouritesStore.favouriteIds || []
-  return announcementsStore.announcements.filter(a => ids.includes(a.id))
+  return announcements.value.filter(a => ids.includes(a.id))
 })
 
 const stats = computed(() => {
@@ -114,10 +114,13 @@ function exportFavourites() {
 async function loadData() {
   loading.value = true
   try {
-    await Promise.all([
+    const [, items] = await Promise.all([
       favouritesStore.fetchFavourites(),
-      announcementsStore.fetchAnnouncements({ perPage: 100 })
+      announcementsApi.getFavouriteAnnouncements()
     ])
+    announcements.value = items
+  } catch (error) {
+    toastStore.error(error.message || 'Не удалось загрузить избранное')
   } finally {
     loading.value = false
   }

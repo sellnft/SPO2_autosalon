@@ -7,6 +7,8 @@ import org.example.backend.repository.RefreshTokenRepository;
 import org.example.backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 
@@ -35,21 +37,17 @@ public class RefreshTokenService {
 
     @Transactional
     public TokenValidDto rotate(String refreshToken) {
-        if (!jwtService.isValid(refreshToken)) {
-            throw new RuntimeException("invalid refresh token");
+        if (!jwtService.isValidRefreshToken(refreshToken)) {
+            throw invalidSession();
         }
 
         String hash = jwtService.hash(refreshToken);
         RefreshTokenEntity stored = refreshTokenRepository.findByTokenHash(hash)
-                .orElseThrow(() -> new RuntimeException("refresh not found"));
+                .orElseThrow(RefreshTokenService::invalidSession);
 
-        if (stored.isUsed()) {
-            refreshTokenRepository.deleteAllByUser_Id(stored.getUser().getId());
-            throw new RuntimeException("refresh reused, all tokens revoked");
-        }
-
-        if (stored.getExpAt().isBefore(Instant.now())) {
-            throw new RuntimeException("refresh expired");
+        if (stored.isUsed() || stored.getExpAt().isBefore(Instant.now())
+                || !Boolean.TRUE.equals(stored.getUser().getIsActive())) {
+            throw invalidSession();
         }
 
         stored.setUsed(true);
@@ -61,6 +59,18 @@ public class RefreshTokenService {
         saveRefresh(user, newRefresh);
 
         return new TokenValidDto(newAccess, newRefresh);
+    }
+
+    private static ResponseStatusException invalidSession() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Сессия истекла");
+    }
+
+    @Transactional
+    public void logout(String refreshToken) {
+        if (jwtService.isValidRefreshToken(refreshToken)) {
+            refreshTokenRepository.findByTokenHash(jwtService.hash(refreshToken))
+                    .ifPresent(refreshTokenRepository::delete);
+        }
     }
 
     private void saveRefresh(UserEntity user, String refreshToken) {

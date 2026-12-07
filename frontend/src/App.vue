@@ -36,17 +36,18 @@ async function preloadUserData() {
 
   log('Preloading user data…')
 
-  const results = await Promise.allSettled([
-    favouritesStore.fetchFavourites(),
-    subscriptionsStore.fetchSubscriptions(),
-    notificationsStore.fetchNotifications(),
-    notificationsStore.fetchUnreadCount?.()
-  ])
+  const requests = { favourites: favouritesStore.fetchFavourites() }
+  if (config.api.useMock) {
+    requests.subscriptions = subscriptionsStore.fetchSubscriptions()
+    requests.notifications = notificationsStore.fetchNotifications()
+    requests.unreadCount = notificationsStore.fetchUnreadCount?.()
+  }
+  const names = Object.keys(requests)
+  const results = await Promise.allSettled(Object.values(requests))
 
   // Логируем неудачи, но не падаем
   results.forEach((r, i) => {
     if (r.status === 'rejected') {
-      const names = ['favourites', 'subscriptions', 'notifications', 'unreadCount']
       console.warn(`[App] preload ${names[i]} failed:`, r.reason?.message || r.reason)
     }
   })

@@ -3,16 +3,20 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAnnouncementsStore } from '@/stores/announcements'
+import { useToastStore } from '@/stores/toast'
 import AnnouncementList from '@/components/announcements/AnnouncementList.vue'
 import AnnouncementSkeleton from '@/components/announcements/AnnouncementSkeleton.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
+import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import Breadcrumbs from '@/components/common/Breadcrumbs.vue'
 import { formatPrice } from '@/utils/formatPrice'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const announcementsStore = useAnnouncementsStore()
+const toastStore = useToastStore()
+const deleteTarget = ref(null)
 
 const loading = ref(true)
 const activeTab = ref('all')
@@ -99,7 +103,7 @@ const filteredAnnouncements = computed(() => {
 async function loadData() {
   loading.value = true
   try {
-    await announcementsStore.fetchAnnouncements({ perPage: 100 })
+    await announcementsStore.fetchAnnouncements({ perPage: 100, sellerId: authStore.user?.id })
   } finally {
     loading.value = false
   }
@@ -115,6 +119,17 @@ function handleView(item) {
 
 function handleEdit(item) {
   router.push(`/announcements/${item.id}/edit`)
+}
+
+async function handleDelete() {
+  if (!deleteTarget.value || announcementsStore.mutating) return
+  try {
+    await announcementsStore.deleteAnnouncement(deleteTarget.value.id)
+    deleteTarget.value = null
+    toastStore.success('Объявление удалено')
+  } catch (error) {
+    toastStore.error(error.message || 'Не удалось удалить объявление')
+  }
 }
 
 onMounted(loadData)
@@ -335,10 +350,23 @@ onMounted(loadData)
           v-else
           :announcements="filteredAnnouncements"
           @quick-view="handleView"
-          @compare="handleEdit"
-        />
+        >
+          <template #actions="{ announcement }">
+            <BaseButton size="sm" variant="outline" @click.stop="handleEdit(announcement)">Редактировать</BaseButton>
+            <BaseButton size="sm" variant="outline" @click.stop="deleteTarget = announcement">Удалить</BaseButton>
+          </template>
+        </AnnouncementList>
       </section>
     </div>
+    <ConfirmModal
+      :model-value="Boolean(deleteTarget)"
+      :loading="announcementsStore.mutating"
+      title="Удалить объявление?"
+      :message="deleteTarget?.title || ''"
+      confirm-text="Удалить"
+      @update:model-value="value => { if (!value) deleteTarget = null }"
+      @confirm="handleDelete"
+    />
   </div>
 </template>
 

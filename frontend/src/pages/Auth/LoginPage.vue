@@ -2,6 +2,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import config from '@/config'
 import BaseInput from '@/components/common/BaseInput.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCheckbox from '@/components/common/BaseCheckbox.vue'
@@ -18,7 +19,7 @@ const showDemo = ref(false)
 const capsLockOn = ref(false)
 
 const form = reactive({
-  email: '',
+  email: typeof route.query.email === 'string' ? route.query.email : '',
   password: ''
 })
 
@@ -39,10 +40,8 @@ function validate() {
   errors.email = ''
   errors.password = ''
 
-  if (!form.email) {
-    errors.email = 'Email обязателен'
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-    errors.email = 'Некорректный email'
+  if (!form.email.trim()) {
+    errors.email = 'Введите логин или email'
   }
 
   if (!form.password) {
@@ -138,10 +137,8 @@ function fillDemo(role) {
 
       <BaseInput
         v-model="form.email"
-        label="Email"
-        type="email"
-        placeholder="example@email.com"
-        autocomplete="email"
+        label="Логин или email"
+        autocomplete="username"
         :error="errors.email"
         clearable
         required
@@ -245,7 +242,7 @@ function fillDemo(role) {
       </RouterLink>
     </p>
 
-    <div class="cv-login__demo">
+    <div v-if="config.api.useMock" class="cv-login__demo">
       <button
         type="button"
         class="cv-login__demo-toggle"

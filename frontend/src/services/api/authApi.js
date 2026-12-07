@@ -1,6 +1,18 @@
 import config from '@/config'
 import axiosInstance from './axios'
 import { mockAuth } from '@/mock/auth'
+import { tokenStorage } from '@/services/storage/tokenStorage'
+import { mediaUrl } from './mediaUrl'
+
+function normalizeUser(user) {
+  return {
+    ...user,
+    name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.login,
+    role: user.role === 'BASIC_USER' ? 'user' : user.role?.toLowerCase(),
+    emailVerified: user.isEmailVerified,
+    avatar: mediaUrl(user.avatarUrl)
+  }
+}
 
 /* ============================================================
  *  Хелпер: единообразный вызов mock / API
@@ -32,11 +44,16 @@ export const authApi = {
    * Возвращает: { user, accessToken, refreshToken } или { requires2FA: true }
    */
   async login(credentials, opts = {}) {
-    return request(
-      () => mockAuth.login(credentials),
-      ({ signal }) => axiosInstance.post('/auth/login', credentials, { signal }),
-      opts
-    )
+    if (config.api.useMock) return mockAuth.login(credentials)
+    const { data: tokens } = await axiosInstance.post('/users/login', {
+      login: credentials.email.trim(),
+      password: credentials.password
+    }, { signal: opts.signal })
+    const { data: user } = await axiosInstance.get('/users/me', {
+      headers: { Authorization: `Bearer ${tokens.access}` },
+      signal: opts.signal
+    })
+    return { user: normalizeUser(user), accessToken: tokens.access, refreshToken: tokens.refresh }
   },
 
   /**
@@ -45,8 +62,8 @@ export const authApi = {
    */
   async register(userData, opts = {}) {
     return request(
-      () => mockAuth.register(userData),
-      ({ signal }) => axiosInstance.post('/auth/register', userData, { signal }),
+      () => mockAuth.register({ ...userData, name: `${userData.firstName} ${userData.lastName}` }),
+      ({ signal }) => axiosInstance.post('/users/register', userData, { signal }),
       opts
     )
   },
@@ -57,7 +74,9 @@ export const authApi = {
   async logout(opts = {}) {
     return request(
       () => mockAuth.logout(),
-      ({ signal }) => axiosInstance.post('/auth/logout', null, { signal }),
+      ({ signal }) => axiosInstance.post('/users/login/logout', {
+        refreshToken: tokenStorage.getRefreshToken()
+      }, { signal }),
       opts
     )
   },
@@ -68,16 +87,13 @@ export const authApi = {
    */
   async getCurrentUser(opts = {}) {
     try {
-      return await request(
-        () => mockAuth.getCurrentUser(),
-        ({ signal }) => axiosInstance.get('/auth/me', { signal }),
-        opts
-      )
+      if (config.api.useMock) return await mockAuth.getCurrentUser()
+      const { data } = await axiosInstance.get('/users/me', { signal: opts.signal })
+      return normalizeUser(data)
     } catch (err) {
       // 401 = юзер не залогинен → не ошибка
-      if (err?.response?.status === 401) return null
-      if (opts.rethrow) throw err
-      return null
+      if (err?.status === 401 || err?.response?.status === 401) return null
+      throw err
     }
   },
 
@@ -87,11 +103,11 @@ export const authApi = {
    */
   async refreshToken(opts = {}) {
     try {
-      return await request(
-        () => mockAuth.refreshToken(),
-        ({ signal }) => axiosInstance.post('/auth/refresh', null, { signal }),
-        opts
-      )
+      if (config.api.useMock) return await mockAuth.refreshToken()
+      const { data } = await axiosInstance.post('/users/login/refresh', {
+        refreshToken: tokenStorage.getRefreshToken()
+      }, { signal: opts.signal })
+      return { accessToken: data.access, refreshToken: data.refresh }
     } catch {
       return null
     }
@@ -103,11 +119,11 @@ export const authApi = {
    * Обновить профиль.
    */
   async updateProfile(payload, opts = {}) {
-    return request(
-      () => mockAuth.updateProfile?.(payload) ?? Promise.resolve(payload),
-      ({ signal }) => axiosInstance.patch('/auth/me', payload, { signal }),
-      opts
-    )
+    if (config.api.useMock) return mockAuth.updateProfile?.(payload) ?? payload
+    const { data } = await axiosInstance.patch('/users/me', {
+      ...payload, firstName: payload.firstName ?? payload.name
+    }, { signal: opts.signal })
+    return normalizeUser(data)
   },
 
   /**

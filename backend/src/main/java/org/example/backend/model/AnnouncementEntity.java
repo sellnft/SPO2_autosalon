@@ -58,9 +58,22 @@ public class AnnouncementEntity {
     @Column(name = "transmission_type")
     @Enumerated(EnumType.STRING)
     private TransimissionType transmissionType;
+    private String transmissionVariant;
 
     @Column(name = "engine_volume")
     private Float engineVolume;
+
+    private String engineType;
+    private String steeringWheel;
+    private Integer owners;
+    private String country;
+    private Boolean hasAccidents;
+    private Boolean serviceHistory;
+    private Boolean negotiable;
+    private String contactMethod;
+
+    @Column(name = "photos_managed")
+    private Boolean photosManaged;
 
     @Column(name = "engine_power")
     private Integer enginePower;
@@ -87,6 +100,12 @@ public class AnnouncementEntity {
             joinColumns = @JoinColumn(name = "announcement_id")
     )
     @Column(name = "image_url")
+    private List<String> legacyImageUrls = new ArrayList<>();
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "announcement_photos", joinColumns = @JoinColumn(name = "announcement_id"))
+    @Column(name = "image_url")
+    @OrderColumn(name = "photo_position")
     private List<String> imageUrls = new ArrayList<>();
 
     @Column(name = "created_at")

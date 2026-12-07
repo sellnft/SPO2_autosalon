@@ -2,7 +2,6 @@ package org.example.backend.dto;
 
 import org.example.backend.enums.ConditionType;
 import org.example.backend.enums.DriveWheelsType;
-import org.example.backend.enums.TransimissionType;
 import org.example.backend.model.AnnouncementEntity;
 import org.example.backend.model.UserEntity;
 
@@ -22,7 +21,7 @@ public record AnnouncementResponseDto(
         Integer mileage,
         String bodyType,
         DriveWheelsType driveWheels,
-        TransimissionType transmissionType,
+        String transmissionType,
         Float engineVolume,
         Integer enginePower,
         String color,
@@ -34,7 +33,16 @@ public record AnnouncementResponseDto(
         String authorName,
         String authorPhone,
         boolean isLiked,
-        List<String> images
+        List<String> images,
+        Integer viewsCount,
+        String engineType,
+        String steeringWheel,
+        Integer owners,
+        String country,
+        Boolean hasAccidents,
+        Boolean serviceHistory,
+        Boolean negotiable,
+        String contactMethod
 ) {
     public static AnnouncementResponseDto from(AnnouncementEntity entity, List<String> images, boolean isLiked) {
         UserEntity user = entity.getUser();
@@ -50,7 +58,7 @@ public record AnnouncementResponseDto(
                 entity.getMileage(),
                 entity.getBodyType(),
                 entity.getDriveWheels(),
-                entity.getTransmissionType(),
+                transmissionCode(entity),
                 entity.getEngineVolume(),
                 entity.getEnginePower(),
                 entity.getColor(),
@@ -59,10 +67,24 @@ public record AnnouncementResponseDto(
                 entity.getCarCondition(),
                 entity.getCreatedAt(),
                 user != null ? user.getId() : null,
-                user != null ? user.getFirstName() : null,   // Поправь геттер, если поле называется иначе (например, getFirstName())
-                user != null ? user.getPhone() : null,  // Поправь геттер, если поле называется иначе (например, getPhoneNumber())
+                user != null ? user.getFirstName() : null,
+                user != null && !"chat".equals(entity.getContactMethod()) ? user.getPhone() : null,
                 isLiked,
-                images
+                images,
+                entity.getViewsCount(),
+                entity.getEngineType(),
+                entity.getSteeringWheel(),
+                entity.getOwners(),
+                entity.getCountry(),
+                entity.getHasAccidents(),
+                entity.getServiceHistory(),
+                entity.getNegotiable(),
+                entity.getContactMethod()
         );
+    }
+
+    private static String transmissionCode(AnnouncementEntity entity) {
+        if (entity.getTransmissionVariant() != null) return entity.getTransmissionVariant();
+        return entity.getTransmissionType() == null ? null : entity.getTransmissionType().name();
     }
 }

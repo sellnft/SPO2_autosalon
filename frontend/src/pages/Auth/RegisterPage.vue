@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import config from '@/config'
 import BaseInput from '@/components/common/BaseInput.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCheckbox from '@/components/common/BaseCheckbox.vue'
@@ -15,7 +16,9 @@ const showPassword = ref(false)
 const showPasswordConfirm = ref(false)
 
 const form = reactive({
-  name: '',
+  login: '',
+  firstName: '',
+  lastName: '',
   email: '',
   phone: '',
   password: '',
@@ -24,7 +27,9 @@ const form = reactive({
 })
 
 const errors = reactive({
-  name: '',
+  login: '',
+  firstName: '',
+  lastName: '',
   email: '',
   phone: '',
   password: '',
@@ -72,8 +77,11 @@ function formatPhone(value) {
 function validate() {
   Object.keys(errors).forEach(key => (errors[key] = ''))
 
-  if (!form.name) errors.name = 'Имя обязательно'
-  else if (form.name.trim().length < 2) errors.name = 'Минимум 2 символа'
+  if (form.login.trim().length < 3 || form.login.trim().length > 50) {
+    errors.login = 'Логин должен содержать от 3 до 50 символов'
+  }
+  if (!form.firstName.trim()) errors.firstName = 'Введите имя'
+  if (!form.lastName.trim()) errors.lastName = 'Введите фамилию'
 
   if (!form.email) errors.email = 'Email обязателен'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Некорректный email'
@@ -102,14 +110,16 @@ async function handleSubmit() {
 
   try {
     await authStore.register({
-      name: form.name,
-      email: form.email,
+      login: form.login.trim(),
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim(),
       phone: form.phone,
       password: form.password
     })
 
     router.push({
-      name: 'verify-email',
+      name: config.api.useMock ? 'verify-email' : 'login',
       query: { email: form.email }
     })
   } catch (err) {
@@ -193,11 +203,24 @@ function handleSocialRegister(providerId) {
       </div>
 
       <BaseInput
-        v-model="form.name"
-        label="Имя и фамилия"
-        placeholder="Иван Петров"
-        autocomplete="name"
-        :error="errors.name"
+        v-model="form.login"
+        label="Логин"
+        autocomplete="username"
+        :error="errors.login"
+        required
+      />
+      <BaseInput
+        v-model="form.firstName"
+        label="Имя"
+        autocomplete="given-name"
+        :error="errors.firstName"
+        required
+      />
+      <BaseInput
+        v-model="form.lastName"
+        label="Фамилия"
+        autocomplete="family-name"
+        :error="errors.lastName"
         clearable
         required
       />

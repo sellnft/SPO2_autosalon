@@ -1,4 +1,7 @@
 import config from '@/config'
+import { announcementsApi } from './announcementsApi'
+import { authApi } from './authApi'
+import { mediaUrl } from './mediaUrl'
 import axiosInstance from './axios'
 import { mockUsers } from '@/mock/users'
 
@@ -84,7 +87,7 @@ export const usersApi = {
     const { data } = await axiosInstance.get(`/users/${uid}`, {
       signal: opts.signal
     })
-    return data
+    return { ...data, avatar: mediaUrl(data.avatar), role: data.role?.toLowerCase() }
   },
 
   /**
@@ -126,12 +129,8 @@ export const usersApi = {
       return cloneDeep(mockUsers[index])
     }
 
-    const url = opts.isAdminEdit && userData.id
-      ? `/users/${userData.id}`
-      : '/users/me'
-
-    const method = opts.isAdminEdit ? 'patch' : 'put'
-    const { data } = await axiosInstance[method](url, userData, {
+    if (!opts.isAdminEdit || !userData.id) return authApi.updateProfile(userData, opts)
+    const { data } = await axiosInstance.patch(`/users/${userData.id}`, userData, {
       signal: opts.signal
     })
     return data
@@ -154,13 +153,13 @@ export const usersApi = {
     }
 
     const formData = new FormData()
-    formData.append('avatar', file)
+    formData.append('file', file)
 
     const { data } = await axiosInstance.post('/users/me/avatar', formData, {
       signal: opts.signal,
       onUploadProgress: opts.onUploadProgress
     })
-    return data
+    return { ...data, avatarUrl: mediaUrl(data.avatarUrl) }
   },
 
   /**
@@ -335,18 +334,6 @@ export const usersApi = {
       }
     }
 
-    const { data } = await axiosInstance.get(`/users/${uid}/announcements`, {
-      params,
-      signal: opts.signal
-    })
-    if (Array.isArray(data)) {
-      return { items: data, total: data.length, page: 1, perPage: data.length }
-    }
-    return {
-      items: data.items || [],
-      total: data.total ?? 0,
-      page: data.page ?? 1,
-      perPage: data.perPage ?? 20
-    }
+    return announcementsApi.getAnnouncements({ ...params, sellerId: uid }, opts)
   }
 }

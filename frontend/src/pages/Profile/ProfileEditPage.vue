@@ -119,17 +119,17 @@ async function handleSubmit() {
   try {
     const payload = {
       id: authStore.user.id,
-      name: form.name,
-      lastName: form.lastName,
-      email: form.email,
+      name: form.name.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim(),
       phone: form.phone,
       city: form.city,
       telegram: form.telegram,
       whatsapp: form.whatsapp
     }
 
-    await userStore.updateProfile(payload)
-    authStore.user = { ...authStore.user, ...payload }
+    const profile = await userStore.updateProfile(payload)
+    authStore.user = { ...authStore.user, ...profile }
 
     toastStore.success('Профиль обновлён')
     isDirty.value = false
@@ -168,10 +168,15 @@ async function handleAvatarChange(event) {
     return
   }
 
-  const url = URL.createObjectURL(file)
-  authStore.user = { ...authStore.user, avatar: url }
-  toastStore.success('Аватар обновлён')
-  event.target.value = ''
+  try {
+    const result = await userStore.uploadAvatar(file)
+    authStore.user = { ...authStore.user, avatarUrl: result.avatarUrl, avatar: result.avatarUrl }
+    toastStore.success('Аватар обновлён')
+  } catch (err) {
+    toastStore.error(err.message || 'Не удалось загрузить аватар')
+  } finally {
+    event.target.value = ''
+  }
 }
 
 async function handleDeleteAccount() {
@@ -186,6 +191,16 @@ async function handleDeleteAccount() {
   }
 }
 
+async function handleDeleteAvatar() {
+  try {
+    await userStore.deleteAvatar()
+    authStore.user = { ...authStore.user, avatarUrl: null, avatar: null }
+    toastStore.success('Аватар удалён')
+  } catch (err) {
+    toastStore.error(err.message || 'Не удалось удалить аватар')
+  }
+}
+
 watch(form, () => {
   isDirty.value = JSON.stringify(form) !== JSON.stringify(initialForm.value)
 }, { deep: true })
@@ -194,8 +209,8 @@ onMounted(() => {
   if (authStore.user) {
     const user = authStore.user
     const nameParts = (user.name || '').split(' ')
-    form.name = nameParts[0] || ''
-    form.lastName = nameParts[1] || ''
+    form.name = user.firstName ?? nameParts[0] ?? ''
+    form.lastName = user.lastName ?? nameParts.slice(1).join(' ')
     form.email = user.email || ''
     form.phone = user.phone || ''
     form.city = user.city || ''
@@ -282,6 +297,7 @@ onMounted(() => {
               v-if="authStore.user?.avatar"
               type="button"
               class="cv-pedit__avatar-btn cv-pedit__avatar-btn--muted"
+              @click="handleDeleteAvatar"
             >
               Удалить
             </button>

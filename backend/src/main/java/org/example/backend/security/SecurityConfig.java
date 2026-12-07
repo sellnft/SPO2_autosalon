@@ -1,5 +1,6 @@
 package org.example.backend.security;
 
+import jakarta.servlet.DispatcherType;
 import org.example.backend.security.JwtAuthenticationFilter;
 import org.example.backend.service.UserService;
 import org.springframework.context.annotation.Bean;
@@ -48,26 +49,32 @@ public class SecurityConfig {
         http
                 .cors(cors -> cors.configurationSource(request -> {
                     CorsConfiguration config = new CorsConfiguration();
-                    config.setAllowedOrigins(List.of("http://localhost:4200"));
+                    config.setAllowedOrigins(List.of("http://localhost:3000", "http://localhost:4173", "http://localhost:4200"));
                     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
                     config.setAllowedHeaders(List.of("*"));
                     config.setAllowCredentials(true);
                     return config;
                 }))
-                .csrf(csrf -> csrf.disable())
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(
+                        (request, response, ex) -> response.setStatus(401)))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/api/users/register",
                                 "/api/users/register/validate-existance",
                                 "/api/users/login",
                                 "/api/users/login/refresh",
+                                "/api/users/login/logout",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
                                 "/actuator/health"
 
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/announcements/all", "/api/announcements/get/**", "/img/**",
+                                "/api/users/{id:[0-9]+}").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/announcements/*/views").permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/announcements/setDoneStatus/**").hasAnyRole("ADMIN", "EMPLOYEE")
                         .requestMatchers(HttpMethod.PATCH, "/api/announcements/*/status").hasAnyRole("ADMIN", "EMPLOYEE")
                         .requestMatchers(HttpMethod.PATCH, "/api/announcements/*/setEmployee").hasAnyRole("ADMIN", "EMPLOYEE")

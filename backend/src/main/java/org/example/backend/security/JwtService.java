@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Date;
 import java.util.HexFormat;
+import java.util.UUID;
 
 @Service
 public class JwtService {
@@ -41,6 +42,7 @@ public class JwtService {
     public String generateRefresh(String login) {
         return Jwts.builder()
                 .subject(login)
+                .id(UUID.randomUUID().toString())
                 .claim("type", "refresh")
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + REFRESH_EXPIRE_TIME))
