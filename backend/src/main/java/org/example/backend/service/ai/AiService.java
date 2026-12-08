@@ -1,6 +1,6 @@
 package org.example.backend.service.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.example.backend.dto.ai.AiChatRequestDto;
 import org.example.backend.dto.ai.AiMessageDto;
@@ -41,6 +41,8 @@ public class AiService {
     private final AiCatalogService catalogService;
     private final String apiKey;
     private final String model;
+    private final boolean yandex;
+    private final String project;
     private final String siteUrl;
     private final String siteName;
 
@@ -52,6 +54,8 @@ public class AiService {
             @Value("${ai.api.base-url:https://openrouter.ai/api/v1}") String baseUrl,
             @Value("${ai.api.key:}") String apiKey,
             @Value("${ai.api.model:openrouter/free}") String model,
+            @Value("${ai.api.provider:openrouter}") String provider,
+            @Value("${ai.api.project:}") String project,
             @Value("${ai.api.site-url:http://localhost:3000}") String siteUrl,
             @Value("${ai.api.site-name:CarVibe}") String siteName
     ) {
@@ -64,7 +68,9 @@ public class AiService {
                 .build();
         this.catalogService = catalogService;
         this.apiKey = apiKey;
-        this.model = model;
+        this.yandex = "yandex".equalsIgnoreCase(provider);
+        this.project = project.trim();
+        this.model = yandex ? "gpt://" + this.project + "/" + model : model;
         this.siteUrl = siteUrl;
         this.siteName = siteName;
     }
@@ -94,9 +100,16 @@ public class AiService {
                     .uri("/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-                    .header("HTTP-Referer", siteUrl)
-                    .header("X-Title", siteName)
+                    .headers(headers -> {
+                        if (yandex) {
+                            headers.set(HttpHeaders.AUTHORIZATION, "Api-Key " + apiKey);
+                            headers.set("OpenAI-Project", project);
+                        } else {
+                            headers.setBearerAuth(apiKey);
+                            headers.set("HTTP-Referer", siteUrl);
+                            headers.set("X-Title", siteName);
+                        }
+                    })
                     .body(payload)
                     .retrieve()
                     .body(JsonNode.class);
@@ -116,7 +129,12 @@ public class AiService {
             log.warn("AI provider returned HTTP status {}", status);
             if (status == 429) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                        "Лимит бесплатных запросов AI-сервиса исчерпан. Попробуйте позже.");
+                        "Лимит запросов AI-сервиса исчерпан. Попробуйте позже.");
+            }
+            if (status == 403 && yandex) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Яндекс не разрешил вызов Алисы AI. Проверьте права сервисного аккаунта на каталог "
+                                + "и область действия API-ключа.");
             }
             if (status == 401 || status == 403) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -135,6 +153,10 @@ public class AiService {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "AI не настроен: добавьте AI_API_KEY в переменные окружения backend.");
+        }
+        if (yandex && project.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Алиса AI не настроена: укажите идентификатор каталога Yandex Cloud (Folder ID).");
         }
     }
 

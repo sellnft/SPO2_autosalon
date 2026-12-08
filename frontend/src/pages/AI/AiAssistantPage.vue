@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import aiApi from '@/services/api/aiApi'
+import CurrencyConverter from '@/components/ai/CurrencyConverter.vue'
 
 const activeTab = ref('chat')
 const activeTopic = ref('general')
@@ -333,49 +334,52 @@ async function calculateFee() {
     </section>
 
     <section v-else class="cv-ai-fee-layout">
-      <div class="cv-ai-fee-card">
-        <div class="cv-ai-fee-card__eyebrow">CALCULATOR / 2026</div>
-        <h2>Расчёт утилизационного сбора</h2>
-        <p class="cv-ai-fee-card__intro">Укажите характеристики автомобиля и условия ввоза. Сумма рассчитывается на backend по коэффициентам 2026 года, без генерации цифр языковой моделью.</p>
+      <div class="cv-ai-fee-controls">
+        <div class="cv-ai-fee-card">
+          <div class="cv-ai-fee-card__eyebrow">CALCULATOR / 2026</div>
+          <h2>Расчёт утилизационного сбора</h2>
+          <p class="cv-ai-fee-card__intro">Укажите характеристики автомобиля и условия ввоза. Сумма рассчитывается на backend по коэффициентам 2026 года, без генерации цифр языковой моделью.</p>
 
-        <form class="cv-ai-fee-form" @submit.prevent="calculateFee">
-          <label class="cv-ai-field">
-            <span>Объём двигателя, см³</span>
-            <input v-model.number="feeForm.engineVolumeCc" type="number" min="500" max="10000" step="1" required />
-            <small>Например: 1998 для двигателя 2.0</small>
-          </label>
+          <form class="cv-ai-fee-form" @submit.prevent="calculateFee">
+            <label class="cv-ai-field">
+              <span>Объём двигателя, см³</span>
+              <input v-model.number="feeForm.engineVolumeCc" type="number" min="500" max="10000" step="1" required />
+              <small>Например: 1998 для двигателя 2.0</small>
+            </label>
 
-          <label class="cv-ai-field">
-            <span>Мощность, л.с.</span>
-            <input v-model.number="feeForm.powerHp" type="number" min="1" max="1000" step="1" required />
-            <small>Указывайте мощность двигателя из документов на автомобиль</small>
-          </label>
+            <label class="cv-ai-field">
+              <span>Мощность, л.с.</span>
+              <input v-model.number="feeForm.powerHp" type="number" min="1" max="1000" step="1" required />
+              <small>Указывайте мощность двигателя из документов на автомобиль</small>
+            </label>
 
-          <label class="cv-ai-field">
-            <span>Возраст автомобиля</span>
-            <select v-model="feeForm.vehicleOlderThanThreeYears">
-              <option :value="false">Не более 3 лет с даты выпуска</option>
-              <option :value="true">Более 3 лет с даты выпуска</option>
-            </select>
-          </label>
+            <label class="cv-ai-field">
+              <span>Возраст автомобиля</span>
+              <select v-model="feeForm.vehicleOlderThanThreeYears">
+                <option :value="false">Не более 3 лет с даты выпуска</option>
+                <option :value="true">Более 3 лет с даты выпуска</option>
+              </select>
+            </label>
 
-          <label class="cv-ai-check">
-            <input v-model="feeForm.personalUse" type="checkbox" />
-            <span class="cv-ai-check__box"></span>
-            <span><strong>Ввоз для личного пользования</strong><small>Отметьте только после проверки всех законодательных условий. Если не уверены, оставьте выключенным — применится стандартный коэффициент</small></span>
-          </label>
+            <label class="cv-ai-check">
+              <input v-model="feeForm.personalUse" type="checkbox" />
+              <span class="cv-ai-check__box"></span>
+              <span><strong>Ввоз для личного пользования</strong><small>Отметьте только после проверки всех законодательных условий. Если не уверены, оставьте выключенным — применится стандартный коэффициент</small></span>
+            </label>
 
-          <div class="cv-ai-fee-actions">
-            <button type="submit" class="cv-ai-calculate" :disabled="feeLoading">
-              <span v-if="feeLoading" class="cv-ai-spinner"></span>
-              {{ feeLoading ? 'Рассчитываем...' : 'Рассчитать сбор' }}
-              <span v-if="!feeLoading">→</span>
-            </button>
-            <span>Базовая ставка: 20 000 ₽</span>
-          </div>
-        </form>
+            <div class="cv-ai-fee-actions">
+              <button type="submit" class="cv-ai-calculate" :disabled="feeLoading">
+                <span v-if="feeLoading" class="cv-ai-spinner"></span>
+                {{ feeLoading ? 'Рассчитываем...' : 'Рассчитать сбор' }}
+                <span v-if="!feeLoading">→</span>
+              </button>
+              <span>Базовая ставка: 20 000 ₽</span>
+            </div>
+          </form>
 
-        <div v-if="feeError" class="cv-ai-error cv-ai-fee-error" role="alert"><span>!</span>{{ feeError }}</div>
+          <div v-if="feeError" class="cv-ai-error cv-ai-fee-error" role="alert"><span>!</span>{{ feeError }}</div>
+        </div>
+        <CurrencyConverter :fee-amount="feeResult?.amountRubles" />
       </div>
 
       <aside class="cv-ai-fee-result-column">
@@ -530,6 +534,7 @@ async function calculateFee() {
 .cv-ai-side-note p { margin: 0; color: var(--ai-muted); font-size: 10px; line-height: 1.55; }
 
 .cv-ai-fee-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+.cv-ai-fee-controls { display: grid; min-width: 0; gap: 18px; }
 .cv-ai-fee-card { padding: clamp(20px, 3vw, 32px); }
 .cv-ai-fee-card h2 { font-size: 25px; letter-spacing: -.8px; }
 .cv-ai-fee-card__intro { max-width: 700px; margin-top: 9px; color: var(--ai-muted); font-size: 12px; line-height: 1.65; }
